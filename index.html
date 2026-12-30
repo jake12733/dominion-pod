@@ -87,7 +87,7 @@ a { color:var(--gold-hi); }
 @keyframes spin { to { transform:rotate(360deg); } }
 .crest b { display:block; font:600 26px/1.1 var(--sans); letter-spacing:.06em; }
 .crest small { display:block; margin-top:6px; font:600 10px/1 var(--serif); letter-spacing:.38em; color:var(--gold); }
-.stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin:6px 0 4px; }
+.stats { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin:6px 0 4px; }
 .stat { padding:12px 14px; border-radius:12px; background:rgba(0,0,0,.35); box-shadow:inset 0 0 0 1px rgba(212,175,90,.16); }
 .stat span { display:block; font:600 10px/1 var(--serif); letter-spacing:.3em; color:var(--gold); margin-bottom:7px; }
 .stat b { font-weight:600; font-size:15px; }
@@ -107,7 +107,7 @@ a { color:var(--gold-hi); }
 .line code { font:12px var(--mono); color:var(--gold-hi); word-break:break-all; }
 #qr { display:none; margin:12px auto 0; width:max-content; padding:14px; border-radius:14px; background:#F5EFE0; } #qr.on { display:block; } #qr svg { display:block; width:230px; height:230px; }
 .hidden { display:none !important; }
-@media (max-width:520px) { .word { font-size:18px; letter-spacing:.26em; } nav button { padding:8px 16px; } .crest { width:160px; height:160px; } header .chip { display:none; } }
+@media (max-width:520px) { .word { font-size:18px; letter-spacing:.26em; } nav button { padding:8px 16px; } .crest { width:160px; height:160px; } header .chip { display:none; } .stats { grid-template-columns:repeat(2,1fr); } }
 </style>
 </head>
 <body>
@@ -211,7 +211,7 @@ function draw() {
   $('#stxt').textContent = txt; $('#ssub').textContent = sub; $('#crest').className = 'crest ' + cls;
   $('#hdot').className = 'dot ' + cls; $('#htext').textContent = txt;
   const g = p.gpu || {}, gu = (rt.gpus || [])[0];
-  $('#vgpu').textContent = g.count ? `${g.count} × ${g.id.replace('NVIDIA ', '')}${gu ? ` · ${gu.util}%` : ''}` : (run ? 'CPU 모드 (GPU 없음)' : (g.id || '-').replace('NVIDIA ', ''));
+  $('#vgpu').textContent = g.count ? `${g.count} × ${g.id.replace('NVIDIA ', '')}${gu ? ` · ${gu.util}%` : ''}` : (run ? '없음 · CPU 모드' : (g.id || '-').replace('NVIDIA ', ''));
   pct('#mgpu', gu?.util);
   $('#vcpu').textContent = run && rt.cpu ? rt.cpu.util + '%' : '-'; pct('#mcpu', run ? rt.cpu?.util : 0);
   $('#vmem').textContent = run && rt.memory ? rt.memory.util + '%' : '-'; pct('#mmem', run ? rt.memory?.util : 0);
