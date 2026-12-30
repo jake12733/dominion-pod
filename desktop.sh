@@ -13,13 +13,13 @@ st() { echo "$1" > "$D/state"; echo "state: $1"; }
 V=$(md5sum "$0" | cut -c1-8)   # 이 파일이 바뀌면 화면을 다시 켜서 새 설정을 적용
 if pgrep -x Xtigervnc >/dev/null && pgrep -f 'websockify.*6080' >/dev/null && [ "$(cat "$D/ver" 2>/dev/null)" = "$V" ]; then st ready; exit 0; fi
 
-if ! command -v Xtigervnc >/dev/null || ! command -v websockify >/dev/null || ! command -v startxfce4 >/dev/null; then
+if ! command -v Xtigervnc >/dev/null || ! command -v websockify >/dev/null || ! command -v startxfce4 >/dev/null || [ ! -d /usr/share/themes/Adwaita-dark ]; then
   st installing
   export DEBIAN_FRONTEND=noninteractive
   apt-get update -qq || { st "error: apt update"; exit 1; }
   apt-get install -y -qq --no-install-recommends -o Dir::Cache::Archives="$D/apt" \
     xfce4 xfce4-terminal xfce4-taskmanager mousepad thunar tigervnc-standalone-server tigervnc-tools \
-    novnc python3-websockify dbus-x11 fonts-nanum x11-xserver-utils xauth at-spi2-core \
+    novnc python3-websockify dbus-x11 fonts-nanum gnome-themes-extra x11-xserver-utils xauth at-spi2-core \
     || { st "error: apt install"; exit 1; }
 fi
 
