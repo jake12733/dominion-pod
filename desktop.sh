@@ -1,0 +1,45 @@
+#!/bin/bash
+# Dominion Pod 원격 화면: XFCE 바탕화면 + TigerVNC + noVNC(웹, 포트 6080)
+# 앱의 '컴퓨터 화면' 단추가 API exec 로 이 파일을 /runpod-volume/desktop/start.sh 에 써 넣고 돌린다.
+# 켤 때마다 컨테이너 디스크가 지워지므로 패키지는 그때 다시 깖 (받은 .deb 는 볼륨에 보관해 두 번째부터 빠름).
+# 잠금 2겹: 웹소켓 길에 긴 토큰(token), VNC 비밀번호(8자, VNC 규격 한계).
+D=/runpod-volume/desktop
+mkdir -p "$D/apt"
+exec 9>"$D/.lock"; flock -n 9 || exit 0            # 두 번 눌러도 한 번만 돎
+exec >>"$D/start.log" 2>&1
+echo "== $(date -u +%FT%TZ) start"
+st() { echo "$1" > "$D/state"; echo "state: $1"; }
+
+if pgrep -x Xtigervnc >/dev/null && pgrep -f 'websockify.*6080' >/dev/null; then st ready; exit 0; fi
+
+if ! command -v Xtigervnc >/dev/null || ! command -v websockify >/dev/null || ! command -v startxfce4 >/dev/null; then
+  st installing
+  export DEBIAN_FRONTEND=noninteractive
+  apt-get update -qq || { st "error: apt update"; exit 1; }
+  apt-get install -y -qq --no-install-recommends -o Dir::Cache::Archives="$D/apt" \
+    xfce4 xfce4-terminal xfce4-taskmanager mousepad thunar tigervnc-standalone-server tigervnc-tools \
+    novnc python3-websockify dbus-x11 fonts-nanum x11-xserver-utils xauth at-spi2-core \
+    || { st "error: apt install"; exit 1; }
+fi
+
+st starting
+[ -s "$D/passwd" ] || tr -dc 'A-Za-z0-9' </dev/urandom | head -c 8 > "$D/passwd"
+[ -s "$D/token" ]  || tr -dc 'A-Za-z0-9' </dev/urandom | head -c 40 > "$D/token"
+chmod 600 "$D/passwd" "$D/token"
+mkdir -p ~/.vnc
+vncpasswd -f < "$D/passwd" > ~/.vnc/passwd && chmod 600 ~/.vnc/passwd
+cat > ~/.vnc/xstartup <<'EOF'
+#!/bin/sh
+unset SESSION_MANAGER DBUS_SESSION_BUS_ADDRESS
+export XDG_SESSION_TYPE=x11 LANG=C.UTF-8
+cd /runpod-volume
+exec dbus-launch --exit-with-session startxfce4
+EOF
+chmod +x ~/.vnc/xstartup
+vncserver -kill :1 >/dev/null 2>&1; rm -f /tmp/.X1-lock /tmp/.X11-unix/X1
+vncserver :1 -geometry 1600x900 -depth 24 -localhost yes -SecurityTypes VncAuth -rfbauth ~/.vnc/passwd -xstartup ~/.vnc/xstartup || { st "error: vnc"; exit 1; }
+echo "$(cat "$D/token"): localhost:5901" > "$D/tokens"
+pkill -f 'websockify.*6080' 2>/dev/null
+nohup websockify --web /usr/share/novnc --token-plugin TokenFile --token-source "$D/tokens" 6080 >>"$D/websockify.log" 2>&1 &
+for i in $(seq 1 20); do (exec 3<>/dev/tcp/127.0.0.1/6080) 2>/dev/null && break; sleep 0.5; done
+st ready

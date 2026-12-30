@@ -107,6 +107,14 @@ a { color:var(--gold-hi); }
 .line code { font:12px var(--mono); color:var(--gold-hi); word-break:break-all; }
 #qr { display:none; margin:12px auto 0; width:max-content; padding:14px; border-radius:14px; background:#F5EFE0; } #qr.on { display:block; } #qr svg { display:block; width:230px; height:230px; }
 .hidden { display:none !important; }
+/* 컴퓨터 화면: 앱 위에 꽉 차는 창 (noVNC), 위는 금 실선 머리줄 */
+.screenbtn { display:flex; justify-content:center; margin:-4px 0 16px; } .screenbtn button { padding:13px 30px; font-size:15px; letter-spacing:.04em; }
+#screen { position:fixed; inset:0; z-index:20; display:none; flex-direction:column; background:#070708; } #screen.on { display:flex; }
+#screen .bar { position:relative; display:flex; align-items:center; gap:8px; padding:8px 12px; padding-top:max(8px,env(safe-area-inset-top)); background:linear-gradient(180deg,rgba(20,18,14,.98),rgba(7,7,8,.96)); }
+#screen .bar::after { content:""; position:absolute; left:0; right:0; bottom:0; height:1px; background:linear-gradient(90deg,transparent,rgba(212,175,90,.5) 18%,rgba(255,241,196,.95) 50%,rgba(212,175,90,.5) 82%,transparent); }
+#screen .bar button, #screen .bar a { padding:7px 14px; font-size:13px; }
+#screen .bar .t { flex:1; text-align:center; font:600 12px/1 var(--serif); letter-spacing:.38em; color:var(--gold); white-space:nowrap; overflow:hidden; }
+#screen iframe { flex:1; width:100%; border:0; background:#000; }
 @media (max-width:520px) { .word { font-size:18px; letter-spacing:.26em; } nav button { padding:8px 16px; } .crest { width:160px; height:160px; } header .chip { display:none; } .stats { grid-template-columns:repeat(2,1fr); } }
 </style>
 </head>
@@ -130,6 +138,7 @@ a { color:var(--gold-hi); }
   <section id="pc">
     <p class="eyebrow">COMPUTER<i id="pname">dobj-dev</i></p>
     <div class="crest" id="crest"><div><b id="stxt">…</b><small id="ssub">STATUS</small></div></div>
+    <div class="screenbtn"><button class="main" id="bscreen">컴퓨터 화면 열기</button></div>
     <div class="stats">
       <div class="stat"><span>GPU</span><b id="vgpu">-</b><div class="meter"><i id="mgpu"></i></div></div>
       <div class="stat"><span>CPU</span><b id="vcpu">-</b><div class="meter"><i id="mcpu"></i></div></div>
@@ -164,6 +173,7 @@ a { color:var(--gold-hi); }
 
   <section id="link">
     <p class="eyebrow">ACCESS<i>접속</i></p>
+    <div class="line"><div class="t"><b>컴퓨터 화면</b><small>그 컴퓨터의 바탕화면을 이 앱 안에서 바로 봅니다 (꺼져 있으면 켜고 엽니다)</small></div><button class="main" id="bscreen2">열기</button></div>
     <div class="line"><div class="t"><b>VS Code로 열기</b><small>그 컴퓨터의 폴더를 VS Code로 바로 엽니다 (SSH 설정을 해 둔 노트북)</small></div><a class="btn" id="avs" href="#">열기</a></div>
     <div class="line"><div class="t"><b>SSH 명령</b><small><code id="sshc">켜져 있을 때 보입니다</code></small></div><button id="bcopy">복사</button></div>
     <div class="line"><div class="t"><b>ComfyUI</b><small>그림·3D 작업 화면 (8188)</small></div><a class="btn" id="acomfy" target="_blank" rel="noopener" href="#">열기</a></div>
@@ -173,6 +183,7 @@ a { color:var(--gold-hi); }
     <div class="line"><div class="t"><b>이 기기 연결 끊기</b><small>이 기기에 저장된 열쇠를 지웁니다</small></div><button class="danger" id="bforget">지우기</button></div>
   </section>
 </main>
+<div id="screen"><div class="bar"><button id="sback">← 돌아가기</button><span class="t">DOMINION · POD SCREEN</span><a class="btn" id="snew" target="_blank" rel="noopener noreferrer" href="#">새 창</a><button id="sfull">전체화면</button></div><iframe id="sframe" allow="clipboard-read; clipboard-write; fullscreen" referrerpolicy="no-referrer"></iframe></div>
 <script src="marble.js"></script>
 <script src="qrcode.js"></script>
 <script>
@@ -307,6 +318,48 @@ $('#bqr').onclick = () => {
   } else { box.innerHTML = ''; $('#bqr').textContent = 'QR 보기'; }
 };
 $('#bforget').onclick = () => { if (confirm('이 기기에서 연결을 끊을까요? 다시 쓰려면 열쇠나 QR이 필요합니다.')) { localStorage.removeItem('dpod.key'); KEY = ''; setup(); } };
+
+// ---- 컴퓨터 화면: 꺼져 있으면 켜고 → 6080 포트 열고 → desktop.sh 를 넣어 돌리고 → 준비되면 noVNC 를 앱 안에 띄움
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const sh = (cmd) => api('/exec', { method: 'POST', body: JSON.stringify({ command: ['bash', '-c', cmd], timeoutSeconds: 25 }) });
+async function until(fn, sec) { for (const end = Date.now() + sec * 1000; Date.now() < end; await wait(3000)) { try { if (await fn()) return; } catch (e) { if (![409, 503].includes(e.status)) throw e; } } throw new Error('시간이 너무 오래 걸립니다. 잠시 뒤 다시 눌러 주세요.'); }
+const STATE = { installing: '화면 프로그램 설치 중… (켤 때마다 한 번, 1~3분)', starting: '화면 켜는 중…', ready: '화면 여는 중…' };
+let screenBusy = false;
+async function openScreen() {
+  if (screenBusy) return; screenBusy = true; show('pc');
+  const m = $('#pmsg'), btns = [$('#bscreen'), $('#bscreen2')]; btns.forEach((b) => (b.disabled = true));
+  try {
+    pod = await api();
+    if (/EXITED|ERROR/.test(pod.status)) {
+      say(m, '컴퓨터를 켜는 중… (1~2분)'); const h = +$('#dur').value;
+      try { pod = await api('/action', { method: 'POST', body: JSON.stringify(h ? { action: 'start', stopAt: new Date(Date.now() + h * 3600e3).toISOString() } : { action: 'start' }) }); }
+      catch (e) { throw new Error(/gpu|free|available|capacity/i.test(e.message) ? 'GPU가 지금 남아 있지 않아 못 켰습니다. 잠시 뒤 다시 누르거나, 접속 → RunPod 콘솔에서 CPU로 켜세요.' : e.message); }
+    }
+    if (!(pod.ports || []).includes('6080/http')) {   // 처음 한 번: 화면 포트를 열면 컨테이너가 다시 시작됨
+      say(m, '화면 포트를 여는 중… (처음 한 번, 컴퓨터가 다시 시작됩니다)');
+      pod = await api('', { method: 'PATCH', body: JSON.stringify({ ports: [...(pod.ports || []), '6080/http'] }) }); await wait(5000);
+    }
+    await until(async () => { pod = await api(); draw(); if (pod.status !== 'RUNNING') say(m, '컴퓨터가 켜지는 중…'); return pod.status === 'RUNNING'; }, 420);
+    const src = await (await fetch('desktop.sh', { cache: 'no-cache' })).text();
+    const b64 = btoa(String.fromCharCode(...new TextEncoder().encode(src)));
+    say(m, '컴퓨터 안에서 화면을 준비하는 중…');
+    await until(async () => { await sh(`D=/runpod-volume/desktop; mkdir -p $D && echo ${b64} | base64 -d > $D/start.sh && (setsid nohup bash $D/start.sh </dev/null >/dev/null 2>&1 &)`); return true; }, 240);
+    let info;
+    await until(async () => {
+      const [state = '', pw = '', tok = ''] = ((await sh('D=/runpod-volume/desktop; sleep 2; cat $D/state; echo; cat $D/passwd 2>/dev/null; echo; cat $D/token 2>/dev/null')).stdout || '').split('\n');
+      if (state.startsWith('error')) throw new Error('화면 준비 실패 (' + state + '). /runpod-volume/desktop/start.log 를 확인하세요.');
+      say(m, STATE[state] || '화면 준비 중…');
+      if (state === 'ready' && pw && tok) return (info = { pw, tok });
+    }, 600);
+    const url = `https://${POD}-6080.proxy.runpod.net/vnc.html?autoconnect=1&reconnect=1&resize=remote&path=${encodeURIComponent('websockify?token=' + info.tok)}&password=${encodeURIComponent(info.pw)}`;
+    say(m, ''); $('#sframe').src = url; $('#snew').href = url; $('#screen').classList.add('on');
+  } catch (e) { say(m, e.message, true); }
+  btns.forEach((b) => (b.disabled = false)); screenBusy = false; refresh();
+}
+$('#bscreen').onclick = $('#bscreen2').onclick = openScreen;
+$('#sback').onclick = () => { $('#screen').classList.remove('on'); $('#sframe').src = 'about:blank'; };
+$('#sfull').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : $('#screen').requestFullscreen());
+$('#snew').onclick = () => $('#sback').click();
 
 // ---- 처음 연결
 function setup() { clearTimeout(timer); $('#tabs').classList.add('hidden'); for (const s of document.querySelectorAll('main section')) s.classList.toggle('on', s.id === 'setup'); $('#htext').textContent = '연결 필요'; $('#pin').value = POD; }
