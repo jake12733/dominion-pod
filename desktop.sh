@@ -10,7 +10,8 @@ exec >>"$D/start.log" 2>&1
 echo "== $(date -u +%FT%TZ) start"
 st() { echo "$1" > "$D/state"; echo "state: $1"; }
 
-if pgrep -x Xtigervnc >/dev/null && pgrep -f 'websockify.*6080' >/dev/null; then st ready; exit 0; fi
+V=$(md5sum "$0" | cut -c1-8)   # 이 파일이 바뀌면 화면을 다시 켜서 새 설정을 적용
+if pgrep -x Xtigervnc >/dev/null && pgrep -f 'websockify.*6080' >/dev/null && [ "$(cat "$D/ver" 2>/dev/null)" = "$V" ]; then st ready; exit 0; fi
 
 if ! command -v Xtigervnc >/dev/null || ! command -v websockify >/dev/null || ! command -v startxfce4 >/dev/null; then
   st installing
@@ -33,7 +34,8 @@ cat > ~/.vnc/xstartup <<'EOF'
 unset SESSION_MANAGER DBUS_SESSION_BUS_ADDRESS
 export XDG_SESSION_TYPE=x11 LANG=C.UTF-8
 cd /runpod-volume
-exec dbus-launch --exit-with-session startxfce4
+# 위 줄(패널)도 어둡게: 세션이 뜨면 xfce4-panel 의 어두운 모드를 켬
+exec dbus-launch --exit-with-session sh -c '(sleep 6; xfconf-query -c xfce4-panel -p /panels/dark-mode -n -t bool -s true) & exec startxfce4'
 EOF
 chmod +x ~/.vnc/xstartup
 # Dominion 모습: 검은 대리석 배경화면(앱 저장소 wallpaper.jpg) + 어두운 창 테마
@@ -47,7 +49,7 @@ cat > "$X/xfce4-desktop.xml" <<EOF
 EOF
 cat > "$X/xsettings.xml" <<'EOF'
 <?xml version="1.0" encoding="UTF-8"?>
-<channel name="xsettings" version="1.0"><property name="Net" type="empty"><property name="ThemeName" type="string" value="Adwaita-dark"/></property></channel>
+<channel name="xsettings" version="1.0"><property name="Net" type="empty"><property name="ThemeName" type="string" value="Adwaita-dark"/></property><property name="Gtk" type="empty"><property name="ApplicationPreferDarkTheme" type="bool" value="true"/></property></channel>
 EOF
 vncserver -kill :1 >/dev/null 2>&1; rm -f /tmp/.X1-lock /tmp/.X11-unix/X1
 vncserver :1 -geometry 1600x900 -depth 24 -localhost yes -SecurityTypes VncAuth -rfbauth ~/.vnc/passwd -xstartup ~/.vnc/xstartup || { st "error: vnc"; exit 1; }
@@ -55,4 +57,5 @@ echo "$(cat "$D/token"): localhost:5901" > "$D/tokens"
 pkill -f 'websockify.*6080' 2>/dev/null
 nohup websockify --web /usr/share/novnc --token-plugin TokenFile --token-source "$D/tokens" 6080 >>"$D/websockify.log" 2>&1 &
 for i in $(seq 1 20); do (exec 3<>/dev/tcp/127.0.0.1/6080) 2>/dev/null && break; sleep 0.5; done
+echo "$V" > "$D/ver"
 st ready
