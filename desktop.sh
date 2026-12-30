@@ -18,6 +18,7 @@ geom() {   # 켜진 화면을 끄지 않고 크기·배율만 바꿈 (열어 둔
   export DISPLAY=:1; xrandr --fb ${GW}x${GH} >/dev/null 2>&1
   B=$(tr '\0' '\n' < /proc/$(pgrep -x xfce4-session | head -1)/environ 2>/dev/null | sed -n 's/^DBUS_SESSION_BUS_ADDRESS=//p')
   [ -n "$B" ] && DBUS_SESSION_BUS_ADDRESS=$B xfconf-query -c xsettings -p /Xft/DPI -n -t int -s $GD
+  [ -n "$B" ] && for m in monitorVNC-0 monitor0; do DBUS_SESSION_BUS_ADDRESS=$B xfconf-query -c xfce4-desktop -p /backdrop/screen0/$m/workspace0/last-image -n -t string -s "$D/wallpaper.jpg"; done
 }
 if pgrep -x Xtigervnc >/dev/null && pgrep -f 'websockify.*6080' >/dev/null && [ "$(cat "$D/ver" 2>/dev/null)" = "$V" ]; then geom; st ready; exit 0; fi
 
@@ -66,9 +67,8 @@ for f in wallpaper.jpg icon-192.png; do [ -s "$D/$f" ] || python3 -c "import url
 X=~/.config/xfce4/xfconf/xfce-perchannel-xml; mkdir -p "$X"
 cat > "$X/xfce4-desktop.xml" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
-<channel name="xfce4-desktop" version="1.0"><property name="backdrop" type="empty"><property name="screen0" type="empty"><property name="monitorVNC-0" type="empty"><property name="workspace0" type="empty">
-<property name="color-style" type="int" value="0"/><property name="image-style" type="int" value="5"/><property name="last-image" type="string" value="$D/wallpaper.jpg"/>
-</property></property></property></property>
+<channel name="xfce4-desktop" version="1.0"><property name="backdrop" type="empty"><property name="screen0" type="empty">$(for m in monitorVNC-0 monitor0; do echo "<property name=\"$m\" type=\"empty\"><property name=\"workspace0\" type=\"empty\"><property name=\"color-style\" type=\"int\" value=\"0\"/><property name=\"image-style\" type=\"int\" value=\"5\"/><property name=\"last-image\" type=\"string\" value=\"$D/wallpaper.jpg\"/></property></property>"; done)
+</property></property>
 <property name="desktop-icons" type="empty"><property name="style" type="int" value="2"/><property name="icon-size" type="uint" value="48"/>
 <property name="file-icons" type="empty"><property name="show-filesystem" type="bool" value="false"/><property name="show-removable" type="bool" value="false"/></property></property></channel>
 EOF
