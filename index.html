@@ -115,6 +115,7 @@ a { color:var(--gold-hi); }
 #screen .bar button, #screen .bar a { padding:7px 14px; font-size:13px; }
 #screen .bar .t { flex:1; text-align:center; font:600 12px/1 var(--serif); letter-spacing:.38em; color:var(--gold); white-space:nowrap; overflow:hidden; }
 #screen iframe { flex:1; width:100%; border:0; background:#000; }
+#screen:fullscreen .bar { display:none; }   /* 전체화면: 위 막대를 숨겨 모니터 전체를 Pod 화면으로 (Esc 로 나감) */
 @media (max-width:520px) { .word { font-size:18px; letter-spacing:.26em; } nav button { padding:8px 16px; } .crest { width:160px; height:160px; } header .chip { display:none; } .stats { grid-template-columns:repeat(2,1fr); } }
 </style>
 </head>
@@ -343,7 +344,11 @@ async function openScreen() {
     say(m, '컴퓨터 안에서 화면을 준비하는 중…');
     // 최신 desktop.sh 를 Pod 가 이 앱 주소에서 직접 받음 (못 받으면 볼륨에 있던 것으로)
     const su = new URL('desktop.sh?' + Date.now(), location.href).href;
-    await until(async () => { await sh(`D=/runpod-volume/desktop; mkdir -p $D; python3 -c "import urllib.request as u; u.urlretrieve('${su}', '$D/start.new')" && mv $D/start.new $D/start.sh; (setsid nohup bash $D/start.sh </dev/null >/dev/null 2>&1 &)`); return true; }, 240);
+    // 이 기기 모니터와 똑같이: 실제 화소 크기 + 윈도우 배율(125% → DPI 120). 폰·태블릿은 앱 화면 크기에 맞춰 Pod 가 따라 바뀜(resize=remote)
+    const dpr = devicePixelRatio || 1, pc = matchMedia('(pointer:fine)').matches && screen.width >= 900;
+    const gw = Math.min(3840, Math.round(screen.width * dpr)), gh = Math.min(2160, Math.round(screen.height * dpr)), gd = Math.round(96 * dpr);
+    const geo = pc ? `echo "${gw} ${gh} ${gd}" > $D/geom; ` : '';
+    await until(async () => { await sh(`D=/runpod-volume/desktop; mkdir -p $D; ${geo}python3 -c "import urllib.request as u; u.urlretrieve('${su}', '$D/start.new')" && mv $D/start.new $D/start.sh; (setsid nohup bash $D/start.sh </dev/null >/dev/null 2>&1 &)`); return true; }, 240);
     let info;
     await until(async () => {
       const [state = '', pw = '', tok = ''] = ((await sh('D=/runpod-volume/desktop; sleep 2; echo "$(cat $D/state 2>/dev/null)|$(cat $D/passwd 2>/dev/null)|$(cat $D/token 2>/dev/null)"')).stdout || '').trim().split('|');
@@ -351,7 +356,7 @@ async function openScreen() {
       say(m, STATE[state] || '화면 준비 중…');
       if (state === 'ready' && pw && tok) return (info = { pw, tok });
     }, 600);
-    const url = `https://${POD}-6080.proxy.runpod.net/vnc.html?autoconnect=1&reconnect=1&resize=remote&path=${encodeURIComponent('websockify?token=' + info.tok)}&password=${encodeURIComponent(info.pw)}`;
+    const url = `https://${POD}-6080.proxy.runpod.net/vnc.html?autoconnect=1&reconnect=1&resize=${pc ? 'scale' : 'remote'}&quality=7&compression=1&show_dot=1&path=${encodeURIComponent('websockify?token=' + info.tok)}&password=${encodeURIComponent(info.pw)}`;
     say(m, ''); $('#sframe').src = url; $('#snew').href = url; $('#screen').classList.add('on');
   } catch (e) { say(m, e.message, true); }
   btns.forEach((b) => (b.disabled = false)); screenBusy = false; refresh();

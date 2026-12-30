@@ -12,7 +12,14 @@ echo "== $(date -u +%FT%TZ) start"
 st() { echo "$1" > "$D/state"; echo "state: $1"; }
 
 V=$(md5sum "$0" | cut -c1-8)   # 이 파일이 바뀌면 화면을 다시 켜서 새 설정을 적용
-if pgrep -x Xtigervnc >/dev/null && pgrep -f 'websockify.*6080' >/dev/null && [ "$(cat "$D/ver" 2>/dev/null)" = "$V" ]; then st ready; exit 0; fi
+# 화면 크기·글자 배율: 앱이 그 기기 모니터에 맞춰 geom 에 "가로 세로 DPI" 를 써 줌 (예: 1920 1080 120 = 노트북 1080p 125%)
+read GW GH GD < "$D/geom" 2>/dev/null; GW=${GW:-1600}; GH=${GH:-900}; GD=${GD:-96}
+geom() {   # 켜진 화면을 끄지 않고 크기·배율만 바꿈 (열어 둔 창 유지)
+  export DISPLAY=:1; xrandr --fb ${GW}x${GH} >/dev/null 2>&1
+  B=$(tr '\0' '\n' < /proc/$(pgrep -x xfce4-session | head -1)/environ 2>/dev/null | sed -n 's/^DBUS_SESSION_BUS_ADDRESS=//p')
+  [ -n "$B" ] && DBUS_SESSION_BUS_ADDRESS=$B xfconf-query -c xsettings -p /Xft/DPI -n -t int -s $GD
+}
+if pgrep -x Xtigervnc >/dev/null && pgrep -f 'websockify.*6080' >/dev/null && [ "$(cat "$D/ver" 2>/dev/null)" = "$V" ]; then geom; st ready; exit 0; fi
 
 PKGS="xfce4 xfce4-terminal xfce4-taskmanager xfce4-whiskermenu-plugin mousepad thunar ristretto tigervnc-standalone-server tigervnc-tools
   novnc python3-websockify dbus-x11 fonts-nanum fonts-noto-color-emoji gnome-themes-extra x11-xserver-utils xauth at-spi2-core
@@ -65,10 +72,20 @@ cat > "$X/xfce4-desktop.xml" <<EOF
 <property name="desktop-icons" type="empty"><property name="style" type="int" value="2"/><property name="icon-size" type="uint" value="48"/>
 <property name="file-icons" type="empty"><property name="show-filesystem" type="bool" value="false"/><property name="show-removable" type="bool" value="false"/></property></property></channel>
 EOF
-cat > "$X/xsettings.xml" <<'EOF'
+cat > "$X/xsettings.xml" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <channel name="xsettings" version="1.0"><property name="Net" type="empty"><property name="ThemeName" type="string" value="Adwaita-dark"/><property name="IconThemeName" type="string" value="Adwaita"/></property>
+<property name="Xft" type="empty"><property name="DPI" type="int" value="$GD"/><property name="Antialias" type="int" value="1"/><property name="HintStyle" type="string" value="hintslight"/><property name="RGBA" type="string" value="rgb"/></property>
 <property name="Gtk" type="empty"><property name="ApplicationPreferDarkTheme" type="bool" value="true"/><property name="FontName" type="string" value="NanumGothic 10"/></property></channel>
+EOF
+WT=Default; [ $GD -ge 120 ] && WT=Default-hdpi; [ $GD -ge 180 ] && WT=Default-xhdpi
+cat > "$X/xfwm4.xml" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<channel name="xfwm4" version="1.0"><property name="general" type="empty">
+<property name="use_compositing" type="bool" value="false"/><property name="theme" type="string" value="$WT"/><property name="button_layout" type="string" value="O|HMC"/>
+<property name="title_font" type="string" value="NanumGothic Bold 9"/><property name="placement_ratio" type="int" value="100"/><property name="workspace_count" type="int" value="1"/>
+<property name="box_move" type="bool" value="false"/><property name="box_resize" type="bool" value="false"/><property name="cycle_preview" type="bool" value="false"/>
+</property></channel>
 EOF
 # 작업표시줄: 윈도우처럼 아래 한 줄 (시작 · 인터넷 · 파일 · 터미널 | 열린 창 ……… 알림 · 시계 · 바탕화면 보기)
 cat > "$X/xfce4-panel.xml" <<EOF
@@ -82,7 +99,7 @@ cat > "$X/xfce4-panel.xml" <<EOF
       <property name="position" type="string" value="p=10;x=0;y=0"/>
       <property name="length" type="uint" value="100"/>
       <property name="position-locked" type="bool" value="true"/>
-      <property name="size" type="uint" value="44"/>
+      <property name="size" type="uint" value="$((44*GD/96))"/>
       <property name="icon-size" type="uint" value="26"/>
       <property name="plugin-ids" type="array">
         <value type="int" value="1"/><value type="int" value="2"/><value type="int" value="3"/><value type="int" value="4"/><value type="int" value="5"/>
@@ -124,7 +141,7 @@ printf '[Desktop Entry]\nType=Application\nName=터미널\nIcon=utilities-termin
 mkdir -p ~/Desktop; ln -sfn /runpod-volume ~/Desktop/runpod-volume; ln -sfn /fast ~/Desktop/fast
 
 vncserver -kill :1 >/dev/null 2>&1; rm -f /tmp/.X1-lock /tmp/.X11-unix/X1
-vncserver :1 -geometry 1600x900 -depth 24 -localhost yes -SecurityTypes VncAuth -rfbauth ~/.vnc/passwd -xstartup ~/.vnc/xstartup 9>&- || { st "error: vnc"; exit 1; }
+vncserver :1 -geometry ${GW}x${GH} -dpi $GD -depth 24 -FrameRate 60 -localhost yes -SecurityTypes VncAuth -rfbauth ~/.vnc/passwd -xstartup ~/.vnc/xstartup 9>&- || { st "error: vnc"; exit 1; }
 echo "$(cat "$D/token"): localhost:5901" > "$D/tokens"
 pkill -f 'websockify.*6080' 2>/dev/null
 nohup websockify --web /usr/share/novnc --token-plugin TokenFile --token-source "$D/tokens" 6080 >>"$D/websockify.log" 2>&1 9>&- &
