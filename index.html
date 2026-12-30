@@ -346,7 +346,7 @@ async function openScreen() {
     await until(async () => { await sh(`D=/runpod-volume/desktop; mkdir -p $D && echo ${b64} | base64 -d > $D/start.sh && (setsid nohup bash $D/start.sh </dev/null >/dev/null 2>&1 &)`); return true; }, 240);
     let info;
     await until(async () => {
-      const [state = '', pw = '', tok = ''] = ((await sh('D=/runpod-volume/desktop; sleep 2; cat $D/state; echo; cat $D/passwd 2>/dev/null; echo; cat $D/token 2>/dev/null')).stdout || '').split('\n');
+      const [state = '', pw = '', tok = ''] = ((await sh('D=/runpod-volume/desktop; sleep 2; echo "$(cat $D/state 2>/dev/null)|$(cat $D/passwd 2>/dev/null)|$(cat $D/token 2>/dev/null)"')).stdout || '').trim().split('|');
       if (state.startsWith('error')) throw new Error('화면 준비 실패 (' + state + '). /runpod-volume/desktop/start.log 를 확인하세요.');
       say(m, STATE[state] || '화면 준비 중…');
       if (state === 'ready' && pw && tok) return (info = { pw, tok });
