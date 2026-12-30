@@ -16,7 +16,10 @@ if pgrep -x Xtigervnc >/dev/null && pgrep -f 'websockify.*6080' >/dev/null && [ 
 
 PKGS="xfce4 xfce4-terminal xfce4-taskmanager xfce4-whiskermenu-plugin mousepad thunar ristretto tigervnc-standalone-server tigervnc-tools
   novnc python3-websockify dbus-x11 fonts-nanum fonts-noto-color-emoji gnome-themes-extra x11-xserver-utils xauth at-spi2-core
-  locales tzdata firefox firefox-l10n-ko"
+  locales tzdata"
+# 브라우저는 메모리 2GB 이상일 때만 (GPU 없이 켠 CPU 모드는 0.5코어 · 512MB 라 브라우저가 메모리 부족으로 멈춤)
+MEM=$(cat /sys/fs/cgroup/memory.max 2>/dev/null); case "$MEM" in max|"") MEM=99999999999;; esac
+BIG=0; [ "$MEM" -ge 2000000000 ] && BIG=1 && PKGS="$PKGS firefox firefox-l10n-ko"; echo "memory $MEM big=$BIG"
 if ! dpkg -s $PKGS >/dev/null 2>&1; then
   st installing
   export DEBIAN_FRONTEND=noninteractive
@@ -94,7 +97,7 @@ cat > "$X/xfce4-panel.xml" <<EOF
       <property name="show-button-title" type="bool" value="true"/>
     </property>
     <property name="plugin-2" type="string" value="separator"><property name="style" type="uint" value="0"/></property>
-    <property name="plugin-3" type="string" value="launcher"><property name="items" type="array"><value type="string" value="firefox.desktop"/></property></property>
+    <property name="plugin-3" type="string" value="launcher"><property name="items" type="array"><value type="string" value="$([ $BIG = 1 ] && echo firefox.desktop || echo taskmanager.desktop)"/></property></property>
     <property name="plugin-4" type="string" value="launcher"><property name="items" type="array"><value type="string" value="thunar.desktop"/></property></property>
     <property name="plugin-5" type="string" value="launcher"><property name="items" type="array"><value type="string" value="terminal.desktop"/></property></property>
     <property name="plugin-6" type="string" value="tasklist"><property name="grouping" type="uint" value="0"/><property name="show-labels" type="bool" value="true"/></property>
@@ -114,7 +117,7 @@ cat > "$X/xfce4-panel.xml" <<EOF
 EOF
 # 작업표시줄 실행 단추가 쓰는 바로가기 (파일 탐색기는 /runpod-volume 에서 열림)
 L=~/.config/xfce4/panel; rm -rf "$L"/launcher-*; mkdir -p "$L/launcher-3" "$L/launcher-4" "$L/launcher-5"
-cp /usr/share/applications/firefox.desktop "$L/launcher-3/firefox.desktop" 2>/dev/null
+if [ $BIG = 1 ]; then cp /usr/share/applications/firefox.desktop "$L/launcher-3/firefox.desktop"; else cp /usr/share/applications/xfce4-taskmanager.desktop "$L/launcher-3/taskmanager.desktop"; pkill -x firefox; fi
 printf '[Desktop Entry]\nType=Application\nName=파일 탐색기\nIcon=system-file-manager\nExec=thunar /runpod-volume\n' > "$L/launcher-4/thunar.desktop"
 printf '[Desktop Entry]\nType=Application\nName=터미널\nIcon=utilities-terminal\nExec=xfce4-terminal --working-directory=/runpod-volume\n' > "$L/launcher-5/terminal.desktop"
 # 바탕화면 아이콘: 작업 폴더 두 곳
