@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Dominion Pod</title>
+<meta name="theme-color" content="#070708">
+<meta name="description" content="RunPod GPU 컴퓨터를 켜고 끄고, 명령을 내리고, 접속합니다">
+<meta name="referrer" content="no-referrer">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&display=swap">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="D.Pod">
+<style>
+/* Dominion 테마 (Dominion Object 와 같은 값): 메탈 블랙 + 메탈 골드, 움직이는 검은 대리석(marble.js), Cinzel 글자 */
+:root {
+  --ink:#ECE6D8; --ink-2:#A9A293; --ink-3:#716C62;
+  --gold:#D4AF5A; --gold-hi:#F5E2A8; --gold-lo:#8A6A2B;
+  --metal-gold:linear-gradient(100deg,#A8833A 0%,#DDBB68 16%,#FFF1C4 30%,#CFA24B 46%,#F0D68C 62%,#AE8738 80%,#E6CA82 92%,#A8833A 100%);
+  --gold-plate:linear-gradient(180deg,#F7E6AE 0%,#D6B05B 46%,#A9822F 54%,#E5C77B 100%);
+  --edge:linear-gradient(135deg,rgba(245,226,168,.85),rgba(138,106,43,.22) 26%,rgba(212,175,90,.10) 55%,rgba(245,226,168,.5) 84%,rgba(138,106,43,.35));
+  --serif:"Cinzel","Noto Serif KR",Georgia,serif;
+  --sans:"Noto Sans KR","Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif;
+  --mono:"Cascadia Mono",Consolas,"D2Coding",ui-monospace,monospace;
+  --ok:#D4AF5A; --ask:#E3A54A; --stop:#D0675C;
+  color-scheme:dark;
+}
+* { box-sizing:border-box; }
+html { background:#070708; }
+body { margin:0; min-height:100vh; background:transparent; color:var(--ink); font:15px/1.55 var(--sans); -webkit-font-smoothing:antialiased; padding-bottom:env(safe-area-inset-bottom); }
+body::after { content:""; position:fixed; inset:0; z-index:-1; pointer-events:none;
+  background:radial-gradient(1100px 650px at 15% -12%,rgba(255,240,210,.035),transparent 62%),radial-gradient(900px 600px at 112% 118%,rgba(212,175,90,.07),transparent 60%),radial-gradient(ellipse at center,transparent 52%,rgba(0,0,0,.6) 100%); }
+header { position:sticky; top:0; z-index:5; display:flex; align-items:center; gap:10px; padding:12px 16px 11px; padding-top:max(12px,env(safe-area-inset-top)); background:linear-gradient(180deg,rgba(7,7,8,.94),rgba(7,7,8,.72)); -webkit-backdrop-filter:blur(6px); backdrop-filter:blur(6px); }
+header::after { content:""; position:absolute; left:0; right:0; bottom:0; height:1px; background:linear-gradient(90deg,transparent,rgba(212,175,90,.5) 18%,rgba(255,241,196,.95) 50%,rgba(212,175,90,.5) 82%,transparent); }
+.brand { display:flex; align-items:center; gap:12px; min-width:0; flex:1; }
+.brand img { width:42px; height:42px; flex:none; filter:drop-shadow(0 0 12px rgba(212,175,90,.3)); border-radius:10px; }
+.word { font:600 22px/1 var(--serif); letter-spacing:.34em; white-space:nowrap; filter:drop-shadow(0 2px 6px rgba(0,0,0,.9)); }
+.gold-text { background:var(--metal-gold); background-size:240% 100%; -webkit-background-clip:text; background-clip:text; color:transparent; }
+.shine { animation:shine 10s linear infinite; }
+@keyframes shine { from { background-position:0% 50%; } to { background-position:240% 50%; } }
+.sub { margin-top:6px; font:600 10.5px/1 var(--serif); letter-spacing:.42em; color:var(--gold); white-space:nowrap; }
+.sub i { font:normal 11px/1 var(--sans); letter-spacing:.1em; color:var(--ink-3); margin-left:4px; }
+.chip { display:inline-flex; align-items:center; gap:8px; padding:7px 13px; border-radius:999px; font-size:12px; color:var(--ink-2); white-space:nowrap;
+  background:linear-gradient(180deg,rgba(28,28,32,.75),rgba(8,8,10,.8)); box-shadow:inset 0 0 0 1px rgba(212,175,90,.24),inset 0 1px 0 rgba(255,255,255,.06); }
+.dot { width:8px; height:8px; border-radius:50%; flex:none; background:var(--ink-3); }
+.dot.on { background:var(--ok); box-shadow:0 0 8px rgba(212,175,90,.85); } .dot.wait { background:var(--ask); box-shadow:0 0 8px rgba(227,165,74,.6); animation:blink 1s infinite; } .dot.bad { background:var(--stop); }
+@keyframes blink { 50% { opacity:.35; } }
+nav { display:flex; gap:4px; width:max-content; max-width:calc(100% - 32px); margin:16px auto 0; padding:4px; border-radius:999px;
+  background:linear-gradient(180deg,rgba(28,28,32,.75),rgba(8,8,10,.8)); box-shadow:inset 0 0 0 1px rgba(212,175,90,.24),inset 0 1px 0 rgba(255,255,255,.06); }
+nav button { border:0; background:none; box-shadow:none; color:var(--ink-2); padding:8px 22px; font-size:13px; letter-spacing:.08em; }
+nav button:hover { color:var(--gold-hi); }
+nav button.on { color:#1d1607; background:var(--gold-plate); font-weight:700; box-shadow:inset 0 1px 0 rgba(255,255,255,.6); }
+main { max-width:880px; margin:0 auto; padding:16px 16px 48px; }
+section { display:none; position:relative; border-radius:16px; padding:18px; margin-bottom:14px;
+  background:linear-gradient(180deg,rgba(255,255,255,.065),rgba(255,255,255,0) 32%),repeating-linear-gradient(90deg,rgba(255,255,255,.016) 0 1px,transparent 1px 3px),linear-gradient(150deg,rgba(20,18,16,.86),rgba(6,5,5,.93));
+  box-shadow:0 26px 50px -28px rgba(0,0,0,.95),inset 0 1px 0 rgba(255,255,255,.08),inset 0 -1px 0 rgba(0,0,0,.6); }
+section::before { content:""; position:absolute; inset:0; border-radius:inherit; padding:1px; background:var(--edge); pointer-events:none;
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0); -webkit-mask-composite:xor; mask-composite:exclude; }
+section.on { display:block; }
+.eyebrow { margin:0 0 14px; font:600 12px/1 var(--serif); letter-spacing:.38em; color:var(--gold); }
+.eyebrow i { font:normal 12px/1 var(--sans); letter-spacing:.06em; color:var(--ink-3); margin-left:6px; }
+button, .btn { font:inherit; font-size:14px; color:var(--ink); background:linear-gradient(180deg,rgba(32,31,34,.9),rgba(10,10,12,.92)); border:1px solid rgba(212,175,90,.28); border-radius:999px; padding:10px 18px; cursor:pointer; transition:.2s; text-decoration:none; display:inline-flex; align-items:center; gap:6px; }
+button:hover, .btn:hover { color:var(--gold-hi); border-color:rgba(245,226,168,.6); }
+button.main { color:#1d1607; background:var(--gold-plate); border-color:rgba(245,226,168,.7); font-weight:700; box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 6px 18px -8px rgba(212,175,90,.6); }
+button.main:hover { color:#1d1607; filter:brightness(1.06); }
+button.danger { border-color:rgba(208,103,92,.5); color:#F0B7AF; }
+button:disabled { opacity:.45; cursor:default; filter:none; }
+input[type=text], input[type=password] { width:100%; color:var(--ink); background:rgba(0,0,0,.45); border:1px solid rgba(212,175,90,.22); border-radius:12px; padding:12px 14px; font:inherit; transition:.2s; }
+input::placeholder { color:var(--ink-3); }
+input:focus { outline:none; border-color:rgba(245,226,168,.6); box-shadow:0 0 0 3px rgba(212,175,90,.12); }
+select { font:inherit; font-size:14px; color:var(--ink); background:rgba(0,0,0,.45); border:1px solid rgba(212,175,90,.28); border-radius:999px; padding:9px 14px; } select option { background:#111; }
+.row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin:12px 0; }
+.row > .grow { flex:1; min-width:0; }
+.hint { color:var(--ink-2); font-size:13px; }
+.msg { min-height:20px; font-size:13px; color:var(--gold-hi); } .msg.bad { color:#F0B7AF; }
+a { color:var(--gold-hi); }
+/* 문장 고리: 가운데 상태 글자, 켜져 있으면 금빛이 천천히 돎 */
+.crest { position:relative; width:184px; height:184px; margin:6px auto 18px; display:grid; place-items:center; text-align:center; }
+.crest::before { content:""; position:absolute; inset:0; border-radius:50%; padding:2px; background:conic-gradient(from 0deg,#8A6A2B,#F5E2A8,#C99C45,#FFF3CF,#8A6A2B,#D4AF5A,#8A6A2B);
+  -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 2px),#000 calc(100% - 2px)); mask:radial-gradient(farthest-side,transparent calc(100% - 2px),#000 calc(100% - 2px)); opacity:.55; }
+.crest::after { content:""; position:absolute; inset:14px; border-radius:50%; border:1px dashed rgba(212,175,90,.35); }
+.crest.on::before { opacity:1; animation:spin 9s linear infinite; filter:drop-shadow(0 0 10px rgba(212,175,90,.55)); }
+.crest.wait::before { opacity:.9; animation:spin 2.2s linear infinite; }
+@keyframes spin { to { transform:rotate(360deg); } }
+.crest b { display:block; font:600 26px/1.1 var(--sans); letter-spacing:.06em; }
+.crest small { display:block; margin-top:6px; font:600 10px/1 var(--serif); letter-spacing:.38em; color:var(--gold); }
+.stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin:6px 0 4px; }
+.stat { padding:12px 14px; border-radius:12px; background:rgba(0,0,0,.35); box-shadow:inset 0 0 0 1px rgba(212,175,90,.16); }
+.stat span { display:block; font:600 10px/1 var(--serif); letter-spacing:.3em; color:var(--gold); margin-bottom:7px; }
+.stat b { font-weight:600; font-size:15px; }
+.meter { height:5px; margin-top:8px; border-radius:3px; overflow:hidden; background:rgba(0,0,0,.5); box-shadow:inset 0 0 0 1px rgba(212,175,90,.2); }
+.meter i { display:block; height:100%; width:0; background:var(--metal-gold); background-size:240% 100%; transition:width .6s; }
+/* 터미널: 검은 판 + 금빛 프롬프트 */
+#out { margin:0; height:min(52vh,440px); overflow:auto; padding:14px; border-radius:12px; background:rgba(0,0,0,.72); box-shadow:inset 0 0 0 1px rgba(212,175,90,.22),inset 0 0 40px rgba(0,0,0,.6);
+  font:13px/1.5 var(--mono); white-space:pre-wrap; word-break:break-all; color:#E6E0D2; }
+#out .cmd { color:var(--gold-hi); } #out .err { color:#F0B7AF; } #out .note { color:var(--ink-3); font-style:italic; }
+.prompt { display:flex; align-items:center; gap:8px; margin-top:10px; padding:4px 4px 4px 14px; border-radius:999px; background:rgba(0,0,0,.55); box-shadow:inset 0 0 0 1px rgba(212,175,90,.3); }
+.prompt code { color:var(--gold); font:12px var(--mono); white-space:nowrap; max-width:40%; overflow:hidden; text-overflow:ellipsis; }
+.prompt input { border:0 !important; box-shadow:none !important; background:transparent !important; padding:10px 4px; font:14px var(--mono) !important; }
+.quick { display:flex; gap:6px; flex-wrap:wrap; margin-top:10px; } .quick button { font-size:12px; padding:6px 12px; }
+.line { display:flex; align-items:center; gap:8px; padding:12px 0; border-top:1px solid rgba(212,175,90,.12); flex-wrap:wrap; }
+.line:first-of-type { border-top:0; }
+.line .t { flex:1; min-width:180px; } .line .t b { display:block; font-weight:600; } .line .t small { color:var(--ink-2); font-size:12.5px; }
+.line code { font:12px var(--mono); color:var(--gold-hi); word-break:break-all; }
+#qr { display:none; margin:12px auto 0; width:max-content; padding:14px; border-radius:14px; background:#F5EFE0; } #qr.on { display:block; } #qr svg { display:block; width:230px; height:230px; }
+.hidden { display:none !important; }
+@media (max-width:520px) { .word { font-size:18px; letter-spacing:.26em; } nav button { padding:8px 16px; } .crest { width:160px; height:160px; } header .chip { display:none; } }
+</style>
+</head>
+<body>
+<canvas id="bg" style="position:fixed;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none"></canvas>
+<header>
+  <div class="brand"><img src="icon.svg" alt=""><div><div class="word gold-text shine">DOMINION</div><div class="sub">POD<i>원격 GPU 컴퓨터</i></div></div></div>
+  <span class="chip"><span class="dot" id="hdot"></span><span id="htext">확인 중</span></span>
+</header>
+<nav id="tabs" class="hidden"><button data-t="pc" class="on">컴퓨터</button><button data-t="term">터미널</button><button data-t="link">접속</button></nav>
+<main>
+  <!-- 처음 한 번: 열쇠 넣기 (PC 앱의 '폰 연결' QR 을 찍으면 자동) -->
+  <section id="setup">
+    <p class="eyebrow">CONNECT<i>처음 연결</i></p>
+    <p class="hint">PC의 Dominion Pod에서 <b>접속 → 폰 연결</b> QR을 폰 카메라로 찍으면 자동으로 연결됩니다. 직접 넣으려면 RunPod 열쇠(rpa_…)를 아래에 넣으세요. 열쇠는 이 기기에만 저장됩니다.</p>
+    <div class="row"><input id="kin" class="grow" type="password" placeholder="RunPod 열쇠 rpa_…" autocomplete="off"></div>
+    <div class="row"><input id="pin" class="grow" type="text" placeholder="Pod ID" value="2pyywzi5bwqv6y"><button class="main" id="ksave">연결</button></div>
+    <div class="msg" id="smsg"></div>
+  </section>
+
+  <section id="pc">
+    <p class="eyebrow">COMPUTER<i id="pname">dobj-dev</i></p>
+    <div class="crest" id="crest"><div><b id="stxt">…</b><small id="ssub">STATUS</small></div></div>
+    <div class="stats">
+      <div class="stat"><span>GPU</span><b id="vgpu">-</b><div class="meter"><i id="mgpu"></i></div></div>
+      <div class="stat"><span>CPU</span><b id="vcpu">-</b><div class="meter"><i id="mcpu"></i></div></div>
+      <div class="stat"><span>MEMORY</span><b id="vmem">-</b><div class="meter"><i id="mmem"></i></div></div>
+      <div class="stat"><span>COST</span><b id="vcost">-</b></div>
+      <div class="stat"><span>UPTIME</span><b id="vup">-</b></div>
+      <div class="stat"><span>AUTO STOP</span><b id="vstop">-</b></div>
+    </div>
+    <div class="row" id="offbox">
+      <select id="dur" title="자동으로 끌 시간">
+        <option value="1">1시간 뒤 자동 끄기</option><option value="2" selected>2시간 뒤 자동 끄기</option><option value="4">4시간 뒤 자동 끄기</option><option value="8">8시간 뒤 자동 끄기</option><option value="0">자동으로 끄지 않음</option>
+      </select>
+      <button class="main grow" id="bstart">켜기</button>
+    </div>
+    <div class="row hidden" id="onbox">
+      <button id="bplus">자동 꺼짐 +1시간</button><button id="bnostop">자동 꺼짐 해제</button>
+      <span class="grow"></span><button id="brestart">다시 시작</button><button class="danger" id="bstop">끄기</button>
+    </div>
+    <div class="msg" id="pmsg"></div>
+    <p class="hint">꺼 두면 GPU 요금은 0이고 저장공간 요금만 나갑니다. 파일은 /runpod-volume 과 /fast 에 두어야 꺼도 남습니다.</p>
+  </section>
+
+  <section id="term">
+    <p class="eyebrow">TERMINAL<i>명령 실행</i></p>
+    <pre id="out"><span class="note">명령을 입력하면 RunPod 컴퓨터에서 실행됩니다. 한 번에 25초까지 돌고, 오래 걸리는 일은 nohup 명령 &gt; 로그.txt 2&gt;&amp;1 &amp; 로 돌리세요. clear 는 화면 지우기.</span>
+</pre>
+    <form class="prompt" id="tform"><code id="cwd">/runpod-volume</code><input id="tin" class="grow" type="text" placeholder="명령 입력 (예: ls)" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="main" id="trun">실행</button></form>
+    <div class="quick">
+      <button data-c="nvidia-smi">GPU 상태</button><button data-c="df -h /runpod-volume /fast">저장공간</button><button data-c="ls -la">파일 목록</button><button data-c="free -h">메모리</button><button data-c="tail -n 20 /runpod-volume/ai-brain/sync.log">동기화 기록</button>
+    </div>
+  </section>
+
+  <section id="link">
+    <p class="eyebrow">ACCESS<i>접속</i></p>
+    <div class="line"><div class="t"><b>VS Code로 열기</b><small>이 PC에서 그 컴퓨터의 폴더를 바로 엽니다 (SSH 열쇠가 있는 PC만)</small></div><a class="btn" id="avs" href="#">열기</a></div>
+    <div class="line"><div class="t"><b>SSH 명령</b><small><code id="sshc">켜져 있을 때 보입니다</code></small></div><button id="bcopy">복사</button></div>
+    <div class="line"><div class="t"><b>ComfyUI</b><small>그림·3D 작업 화면 (8188)</small></div><a class="btn" id="acomfy" target="_blank" rel="noopener" href="#">열기</a></div>
+    <div class="line"><div class="t"><b>RunPod 콘솔</b><small>GPU가 없을 때 CPU로 켜기, 요금 확인</small></div><a class="btn" id="acon" target="_blank" rel="noopener" href="https://console.runpod.io/pods">열기</a></div>
+    <div class="line"><div class="t"><b>폰 연결</b><small>폰 카메라로 찍으면 폰에서도 이 앱이 연결됩니다. 이 QR에는 열쇠가 들어 있으니 남에게 보이지 마세요.</small></div><button id="bqr">QR 보기</button></div>
+    <div id="qr"></div>
+    <div class="line"><div class="t"><b>이 기기 연결 끊기</b><small>이 기기에 저장된 열쇠를 지웁니다</small></div><button class="danger" id="bforget">지우기</button></div>
+  </section>
+</main>
+<script src="marble.js"></script>
+<script src="qrcode.js"></script>
+<script>
+const API = 'https://api.runpod.io/v2/pods/';
+const $ = (s) => document.querySelector(s);
+// 짝 맺기: 주소 끝 #k=열쇠&p=Pod 로 열리면 이 기기에 저장하고 주소에서 바로 지움 (# 뒤는 서버로 안 감)
+const hp = new URLSearchParams(location.hash.slice(1));
+if (hp.get('k')) { localStorage.setItem('dpod.key', hp.get('k')); if (hp.get('p')) localStorage.setItem('dpod.pod', hp.get('p')); history.replaceState(null, '', location.pathname); }
+let KEY = localStorage.getItem('dpod.key') || '', POD = localStorage.getItem('dpod.pod') || '2pyywzi5bwqv6y';
+let pod = null, timer = 0, cwd = localStorage.getItem('dpod.cwd') || '/runpod-volume', hist = JSON.parse(localStorage.getItem('dpod.hist') || '[]'), hi = -1;
+const mobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+
+async function api(path = '', opt = {}) {
+  const r = await fetch(API + POD + path, { ...opt, headers: { Authorization: 'Bearer ' + KEY, 'content-type': 'application/json' } });
+  const t = await r.text(); let j; try { j = JSON.parse(t); } catch { j = { detail: t }; }
+  if (!r.ok) throw Object.assign(new Error([j.detail || j.title, ...(j.errors || [])].filter(Boolean).join(' · ') || '오류 ' + r.status), { status: r.status });
+  return j;
+}
+const say = (el, t, bad) => { el.textContent = t || ''; el.classList.toggle('bad', !!bad); };
+
+// ---- 보기 바꾸기
+function show(t) {
+  for (const s of document.querySelectorAll('main section')) s.classList.toggle('on', s.id === t);
+  for (const b of document.querySelectorAll('#tabs button')) b.classList.toggle('on', b.dataset.t === t);
+  if (t === 'term') $('#tin').focus();
+}
+$('#tabs').onclick = (e) => { if (e.target.dataset.t) show(e.target.dataset.t); };
+
+// ---- 상태 그리기
+const LABEL = { RUNNING: ['켜짐', 'on', 'ONLINE'], EXITED: ['꺼짐', '', 'OFFLINE'], STARTING: ['켜는 중', 'wait', 'BOOTING'], PROVISIONING: ['준비 중', 'wait', 'BOOTING'], ERROR: ['오류', 'bad', 'ERROR'] };
+const dur = (s) => { const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h ? `${h}시간 ${m}분` : `${m}분`; };
+const pct = (id, v) => { $(id).style.width = (v ?? 0) + '%'; };
+function draw() {
+  const p = pod, st = p.status, [txt, cls, sub] = LABEL[st] || [st, 'wait', st], run = st === 'RUNNING', rt = p.runtime || {};
+  $('#pname').textContent = p.name || POD;
+  $('#stxt').textContent = txt; $('#ssub').textContent = sub; $('#crest').className = 'crest ' + cls;
+  $('#hdot').className = 'dot ' + cls; $('#htext').textContent = txt;
+  const g = p.gpu || {}, gu = (rt.gpus || [])[0];
+  $('#vgpu').textContent = g.count ? `${g.count} × ${g.id.replace('NVIDIA ', '')}${gu ? ` · ${gu.util}%` : ''}` : (run ? 'CPU 모드 (GPU 없음)' : (g.id || '-').replace('NVIDIA ', ''));
+  pct('#mgpu', gu?.util);
+  $('#vcpu').textContent = run && rt.cpu ? rt.cpu.util + '%' : '-'; pct('#mcpu', run ? rt.cpu?.util : 0);
+  $('#vmem').textContent = run && rt.memory ? rt.memory.util + '%' : '-'; pct('#mmem', run ? rt.memory?.util : 0);
+  $('#vcost').textContent = run || st === 'STARTING' ? `$${(+p.cost || 0).toFixed(3)} / 시간` : '$0 (꺼짐)';
+  $('#vup').textContent = run && rt.uptime ? dur(rt.uptime) : '-';
+  $('#vstop').textContent = p.stopAt ? new Date(p.stopAt).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }) + ` (${dur(Math.max(0, (new Date(p.stopAt) - Date.now()) / 1000))} 뒤)` : '없음';
+  const off = st === 'EXITED' || st === 'ERROR';
+  $('#offbox').classList.toggle('hidden', !off); $('#onbox').classList.toggle('hidden', off);
+  $('#bplus').disabled = $('#bnostop').disabled = $('#brestart').disabled = !run; $('#bnostop').disabled ||= !p.stopAt;
+  // 접속 탭
+  const d = p.ssh?.direct;
+  $('#sshc').textContent = run && d?.port ? `ssh root@${d.host} -p ${d.port} -i ~/.ssh/id_ed25519` : '켜져 있을 때 보입니다';
+  $('#bcopy').disabled = !(run && d?.port);
+  const vs = run && d?.port && !mobile;
+  $('#avs').closest('.line').classList.toggle('hidden', mobile);
+  $('#avs').href = vs ? 'vscode://vscode-remote/ssh-remote+' + hex(JSON.stringify({ hostName: d.host, port: d.port, user: 'root' })) + '/runpod-volume' : '#';
+  $('#avs').style.opacity = vs ? 1 : .45;
+  const comfy = (p.ports || []).includes('8188/http');
+  $('#acomfy').closest('.line').classList.toggle('hidden', !comfy);
+  $('#acomfy').href = `https://${POD}-8188.proxy.runpod.net/`; $('#acomfy').style.opacity = run ? 1 : .45;
+  $('#acon').href = `https://console.runpod.io/pods?id=${POD}`;
+}
+const hex = (s) => [...new TextEncoder().encode(s)].map((b) => b.toString(16).padStart(2, '0')).join('');
+
+async function refresh() {
+  clearTimeout(timer);
+  try { pod = await api(); draw(); say($('#smsg'), ''); }
+  catch (e) {
+    if (e.status === 401 || e.status === 403) { say($('#smsg'), '열쇠가 맞지 않습니다. 다시 넣어 주세요.', true); return setup(); }
+    $('#htext').textContent = '연결 안 됨'; $('#hdot').className = 'dot bad'; say($('#pmsg'), '상태를 못 읽었습니다: ' + e.message, true);
+  }
+  const fast = pod && /STARTING|PROVISIONING/.test(pod.status);
+  timer = setTimeout(refresh, document.hidden ? 30000 : fast ? 3000 : 6000);
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && KEY) refresh(); });
+
+// ---- 켜기 · 끄기
+async function act(body, msg) {
+  const btns = document.querySelectorAll('#pc button'); btns.forEach((b) => (b.disabled = true)); say($('#pmsg'), msg);
+  try { pod = await api('/action', { method: 'POST', body: JSON.stringify(body) }); say($('#pmsg'), ''); }
+  catch (e) {
+    const gpu = /gpu|free|available|capacity/i.test(e.message);
+    say($('#pmsg'), gpu ? 'GPU가 지금 남아 있지 않아 못 켰습니다. 잠시 뒤 다시 누르거나, 접속 → RunPod 콘솔에서 CPU로 켜세요.' : '실패: ' + e.message, true);
+  }
+  btns.forEach((b) => (b.disabled = false)); refresh();
+}
+$('#bstart').onclick = () => { const h = +$('#dur').value; act(h ? { action: 'start', stopAt: new Date(Date.now() + h * 3600e3).toISOString() } : { action: 'start' }, '켜는 중… (1~2분)'); };
+$('#bstop').onclick = () => { if (confirm('컴퓨터를 끌까요? 돌던 작업은 멈추고, /runpod-volume · /fast 파일은 남습니다.')) act({ action: 'stop' }, '끄는 중…'); };
+$('#brestart').onclick = () => { if (confirm('다시 시작할까요? 돌던 작업은 멈춥니다.')) act({ action: 'restart' }, '다시 시작하는 중…'); };
+async function setStop(v) {
+  try { pod = await api('', { method: 'PATCH', body: JSON.stringify({ stopAt: v }) }); draw(); say($('#pmsg'), v ? '자동 꺼짐 시간을 바꿨습니다.' : '자동 꺼짐을 해제했습니다. 다 쓰면 꼭 끄세요.'); }
+  catch (e) { say($('#pmsg'), '실패: ' + e.message, true); }
+}
+$('#bplus').onclick = () => setStop(new Date(Math.max(Date.now(), pod.stopAt ? +new Date(pod.stopAt) : Date.now()) + 3600e3).toISOString());
+$('#bnostop').onclick = () => setStop(null);
+
+// ---- 터미널: 명령마다 API exec 로 한 번 돌리고, 끝난 뒤 폴더 위치를 이어받음
+const out = $('#out');
+function print(t, cls) { if (!t) return; const s = document.createElement('span'); if (cls) s.className = cls; s.textContent = t.endsWith('\n') ? t : t + '\n'; out.append(s); out.scrollTop = out.scrollHeight; }
+const sq = (s) => "'" + s.replace(/'/g, "'\\''") + "'";
+async function run(cmd) {
+  cmd = cmd.trim(); if (!cmd) return;
+  hist = [cmd, ...hist.filter((h) => h !== cmd)].slice(0, 50); localStorage.setItem('dpod.hist', JSON.stringify(hist)); hi = -1;
+  if (cmd === 'clear') { out.textContent = ''; return; }
+  print(`${cwd} $ ${cmd}`, 'cmd');
+  $('#trun').disabled = true;
+  try {
+    const j = await api('/exec', { method: 'POST', body: JSON.stringify({ command: ['bash', '-c', `cd ${sq(cwd)} 2>/dev/null || cd /\n${cmd}\nprintf '\\n\\036%s' "$PWD"`], timeoutSeconds: 25 }) });
+    let o = j.stdout || ''; const m = o.match(/\n?\x1e([^\n]*)$/);
+    if (m) { o = o.slice(0, m.index); cwd = m[1] || cwd; localStorage.setItem('dpod.cwd', cwd); $('#cwd').textContent = cwd; }
+    print(o); print(j.stderr, 'err');
+    if (j.timedOut) print('25초가 넘어 멈췄습니다. 오래 걸리는 일은 nohup … > 로그.txt 2>&1 & 로 돌리세요.', 'note');
+    else if (j.exitCode) print(`(끝 코드 ${j.exitCode})`, 'note');
+    if (j.truncated) print('(출력이 길어 잘렸습니다)', 'note');
+  } catch (e) { print(e.status === 409 ? '컴퓨터가 켜져 있어야 합니다 (켜는 중이면 잠시 뒤 다시).' : '실패: ' + e.message, 'err'); }
+  $('#trun').disabled = false; $('#tin').focus();
+}
+$('#tform').onsubmit = (e) => { e.preventDefault(); const c = $('#tin').value; $('#tin').value = ''; run(c); };
+$('#tin').onkeydown = (e) => {
+  if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+  e.preventDefault(); hi = Math.max(-1, Math.min(hist.length - 1, hi + (e.key === 'ArrowUp' ? 1 : -1))); $('#tin').value = hist[hi] || '';
+};
+document.querySelector('.quick').onclick = (e) => { if (e.target.dataset.c) run(e.target.dataset.c); };
+$('#cwd').textContent = cwd;
+
+// ---- 접속 탭
+$('#bcopy').onclick = async () => { await navigator.clipboard.writeText($('#sshc').textContent); $('#bcopy').textContent = '복사됨'; setTimeout(() => ($('#bcopy').textContent = '복사'), 1500); };
+$('#avs').onclick = (e) => { if ($('#avs').href.endsWith('#')) { e.preventDefault(); show('pc'); say($('#pmsg'), '먼저 컴퓨터를 켜 주세요.'); } };
+$('#bqr').onclick = () => {
+  const box = $('#qr'); if (box.classList.toggle('on')) {
+    const q = qrcode(0, 'M'); q.addData(`${location.origin}${location.pathname}#k=${encodeURIComponent(KEY)}&p=${encodeURIComponent(POD)}`); q.make();
+    box.innerHTML = q.createSvgTag({ cellSize: 5, margin: 2, scalable: true }); $('#bqr').textContent = 'QR 숨기기';
+  } else { box.innerHTML = ''; $('#bqr').textContent = 'QR 보기'; }
+};
+$('#bforget').onclick = () => { if (confirm('이 기기에서 연결을 끊을까요? 다시 쓰려면 열쇠나 QR이 필요합니다.')) { localStorage.removeItem('dpod.key'); KEY = ''; setup(); } };
+
+// ---- 처음 연결
+function setup() { clearTimeout(timer); $('#tabs').classList.add('hidden'); for (const s of document.querySelectorAll('main section')) s.classList.toggle('on', s.id === 'setup'); $('#htext').textContent = '연결 필요'; $('#pin').value = POD; }
+$('#ksave').onclick = () => {
+  const k = $('#kin').value.trim(), p = $('#pin').value.trim();
+  if (!/^rpa_\w{20,}$/.test(k)) return say($('#smsg'), 'rpa_ 로 시작하는 RunPod 열쇠를 넣어 주세요.', true);
+  KEY = k; POD = p || POD; localStorage.setItem('dpod.key', KEY); localStorage.setItem('dpod.pod', POD); $('#kin').value = ''; start();
+};
+function start() { $('#tabs').classList.remove('hidden'); show('pc'); refresh(); }
+KEY ? start() : setup();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>
