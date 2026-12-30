@@ -62,7 +62,7 @@ section::before { content:""; position:absolute; inset:0; border-radius:inherit;
 section.on { display:block; }
 .eyebrow { margin:0 0 14px; font:600 12px/1 var(--serif); letter-spacing:.38em; color:var(--gold); }
 .eyebrow i { font:normal 12px/1 var(--sans); letter-spacing:.06em; color:var(--ink-3); margin-left:6px; }
-button, .btn { font:inherit; font-size:14px; color:var(--ink); background:linear-gradient(180deg,rgba(32,31,34,.9),rgba(10,10,12,.92)); border:1px solid rgba(212,175,90,.28); border-radius:999px; padding:10px 18px; cursor:pointer; transition:.2s; text-decoration:none; display:inline-flex; align-items:center; gap:6px; }
+button, .btn { font:inherit; font-size:14px; color:var(--ink); background:linear-gradient(180deg,rgba(32,31,34,.9),rgba(10,10,12,.92)); border:1px solid rgba(212,175,90,.28); border-radius:999px; padding:10px 18px; cursor:pointer; transition:.2s; text-decoration:none; display:inline-flex; align-items:center; gap:6px; white-space:nowrap; }
 button:hover, .btn:hover { color:var(--gold-hi); border-color:rgba(245,226,168,.6); }
 button.main { color:#1d1607; background:var(--gold-plate); border-color:rgba(245,226,168,.7); font-weight:700; box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 6px 18px -8px rgba(212,175,90,.6); }
 button.main:hover { color:#1d1607; filter:brightness(1.06); }
@@ -98,7 +98,7 @@ a { color:var(--gold-hi); }
   font:13px/1.5 var(--mono); white-space:pre-wrap; word-break:break-all; color:#E6E0D2; }
 #out .cmd { color:var(--gold-hi); } #out .err { color:#F0B7AF; } #out .note { color:var(--ink-3); font-style:italic; }
 .prompt { display:flex; align-items:center; gap:8px; margin-top:10px; padding:4px 4px 4px 14px; border-radius:999px; background:rgba(0,0,0,.55); box-shadow:inset 0 0 0 1px rgba(212,175,90,.3); }
-.prompt code { color:var(--gold); font:12px var(--mono); white-space:nowrap; max-width:40%; overflow:hidden; text-overflow:ellipsis; }
+.prompt code { flex:none; color:var(--gold); font:12px var(--mono); white-space:nowrap; max-width:45%; overflow:hidden; text-overflow:ellipsis; }
 .prompt input { border:0 !important; box-shadow:none !important; background:transparent !important; padding:10px 4px; font:14px var(--mono) !important; }
 .quick { display:flex; gap:6px; flex-wrap:wrap; margin-top:10px; } .quick button { font-size:12px; padding:6px 12px; }
 .line { display:flex; align-items:center; gap:8px; padding:12px 0; border-top:1px solid rgba(212,175,90,.12); flex-wrap:wrap; }
@@ -164,7 +164,7 @@ a { color:var(--gold-hi); }
 
   <section id="link">
     <p class="eyebrow">ACCESS<i>접속</i></p>
-    <div class="line"><div class="t"><b>VS Code로 열기</b><small>이 PC에서 그 컴퓨터의 폴더를 바로 엽니다 (SSH 열쇠가 있는 PC만)</small></div><a class="btn" id="avs" href="#">열기</a></div>
+    <div class="line"><div class="t"><b>VS Code로 열기</b><small>그 컴퓨터의 폴더를 VS Code로 바로 엽니다 (SSH 설정을 해 둔 노트북)</small></div><a class="btn" id="avs" href="#">열기</a></div>
     <div class="line"><div class="t"><b>SSH 명령</b><small><code id="sshc">켜져 있을 때 보입니다</code></small></div><button id="bcopy">복사</button></div>
     <div class="line"><div class="t"><b>ComfyUI</b><small>그림·3D 작업 화면 (8188)</small></div><a class="btn" id="acomfy" target="_blank" rel="noopener" href="#">열기</a></div>
     <div class="line"><div class="t"><b>RunPod 콘솔</b><small>GPU가 없을 때 CPU로 켜기, 요금 확인</small></div><a class="btn" id="acon" target="_blank" rel="noopener" href="https://console.runpod.io/pods">열기</a></div>
@@ -227,14 +227,14 @@ function draw() {
   $('#bcopy').disabled = !(run && d?.port);
   const vs = run && d?.port && !mobile;
   $('#avs').closest('.line').classList.toggle('hidden', mobile);
-  $('#avs').href = vs ? 'vscode://vscode-remote/ssh-remote+' + hex(JSON.stringify({ hostName: d.host, port: d.port, user: 'root' })) + '/runpod-volume' : '#';
+  // PC 의 ~/.ssh/config 'runpod' 항목이 켤 때마다 바뀌는 주소를 스스로 찾음 (노트북에 설정해 둠)
+  $('#avs').href = vs ? 'vscode://vscode-remote/ssh-remote+runpod/runpod-volume' : '#';
   $('#avs').style.opacity = vs ? 1 : .45;
   const comfy = (p.ports || []).includes('8188/http');
   $('#acomfy').closest('.line').classList.toggle('hidden', !comfy);
   $('#acomfy').href = `https://${POD}-8188.proxy.runpod.net/`; $('#acomfy').style.opacity = run ? 1 : .45;
   $('#acon').href = `https://console.runpod.io/pods?id=${POD}`;
 }
-const hex = (s) => [...new TextEncoder().encode(s)].map((b) => b.toString(16).padStart(2, '0')).join('');
 
 async function refresh() {
   clearTimeout(timer);
@@ -279,12 +279,12 @@ async function run(cmd) {
   print(`${cwd} $ ${cmd}`, 'cmd');
   $('#trun').disabled = true;
   try {
-    const j = await api('/exec', { method: 'POST', body: JSON.stringify({ command: ['bash', '-c', `cd ${sq(cwd)} 2>/dev/null || cd /\n${cmd}\nprintf '\\n\\036%s' "$PWD"`], timeoutSeconds: 25 }) });
-    let o = j.stdout || ''; const m = o.match(/\n?\x1e([^\n]*)$/);
-    if (m) { o = o.slice(0, m.index); cwd = m[1] || cwd; localStorage.setItem('dpod.cwd', cwd); $('#cwd').textContent = cwd; }
+    const j = await api('/exec', { method: 'POST', body: JSON.stringify({ command: ['bash', '-c', `cd ${sq(cwd)} 2>/dev/null || cd /\n${cmd}\n__s=$?; printf '\\n\\036%s\\036%s' "$__s" "$PWD"`], timeoutSeconds: 25 }) });
+    let o = j.stdout || '', code = j.exitCode; const m = o.match(/\n?\x1e(\d*)\x1e([^\n]*)$/);
+    if (m) { o = o.slice(0, m.index); code = +m[1]; cwd = m[2] || cwd; localStorage.setItem('dpod.cwd', cwd); $('#cwd').textContent = cwd; }
     print(o); print(j.stderr, 'err');
     if (j.timedOut) print('25초가 넘어 멈췄습니다. 오래 걸리는 일은 nohup … > 로그.txt 2>&1 & 로 돌리세요.', 'note');
-    else if (j.exitCode) print(`(끝 코드 ${j.exitCode})`, 'note');
+    else if (code) print(`(끝 코드 ${code})`, 'note');
     if (j.truncated) print('(출력이 길어 잘렸습니다)', 'note');
   } catch (e) { print(e.status === 409 ? '컴퓨터가 켜져 있어야 합니다 (켜는 중이면 잠시 뒤 다시).' : '실패: ' + e.message, 'err'); }
   $('#trun').disabled = false; $('#tin').focus();
