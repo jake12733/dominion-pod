@@ -36,6 +36,19 @@ cd /runpod-volume
 exec dbus-launch --exit-with-session startxfce4
 EOF
 chmod +x ~/.vnc/xstartup
+# Dominion 모습: 검은 대리석 배경화면(앱 저장소 wallpaper.jpg) + 어두운 창 테마
+[ -s "$D/wallpaper.jpg" ] || python3 -c "import urllib.request as u; u.urlretrieve('https://jake12733.github.io/dominion-pod/wallpaper.jpg', '$D/wallpaper.jpg')" || true
+X=~/.config/xfce4/xfconf/xfce-perchannel-xml; mkdir -p "$X"
+cat > "$X/xfce4-desktop.xml" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<channel name="xfce4-desktop" version="1.0"><property name="backdrop" type="empty"><property name="screen0" type="empty"><property name="monitorVNC-0" type="empty"><property name="workspace0" type="empty">
+<property name="color-style" type="int" value="0"/><property name="image-style" type="int" value="5"/><property name="last-image" type="string" value="$D/wallpaper.jpg"/>
+</property></property></property></property><property name="desktop-icons" type="empty"><property name="style" type="int" value="0"/></property></channel>
+EOF
+cat > "$X/xsettings.xml" <<'EOF'
+<?xml version="1.0" encoding="UTF-8"?>
+<channel name="xsettings" version="1.0"><property name="Net" type="empty"><property name="ThemeName" type="string" value="Adwaita-dark"/></property></channel>
+EOF
 vncserver -kill :1 >/dev/null 2>&1; rm -f /tmp/.X1-lock /tmp/.X11-unix/X1
 vncserver :1 -geometry 1600x900 -depth 24 -localhost yes -SecurityTypes VncAuth -rfbauth ~/.vnc/passwd -xstartup ~/.vnc/xstartup || { st "error: vnc"; exit 1; }
 echo "$(cat "$D/token"): localhost:5901" > "$D/tokens"

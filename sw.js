@@ -1,5 +1,5 @@
 // 앱 화면은 저장해 두고(오프라인에서도 열림), RunPod API 요청은 절대 저장하지 않고 그대로 보낸다
-const V = 'dpod-v5';
+const V = 'dpod-v6';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'marble.js', 'qrcode.js', 'icon.svg', 'icon-192.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(V).then((c) => c.addAll(SHELL))); self.skipWaiting(); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== V).map((k) => caches.delete(k))))); self.clients.claim(); });

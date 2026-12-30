@@ -340,10 +340,10 @@ async function openScreen() {
       pod = await api('', { method: 'PATCH', body: JSON.stringify({ ports: [...(pod.ports || []), '6080/http'] }) }); await wait(5000);
     }
     await until(async () => { pod = await api(); draw(); if (pod.status !== 'RUNNING') say(m, '컴퓨터가 켜지는 중…'); return pod.status === 'RUNNING'; }, 420);
-    const src = await (await fetch('desktop.sh', { cache: 'no-cache' })).text();
-    const b64 = btoa(String.fromCharCode(...new TextEncoder().encode(src)));
     say(m, '컴퓨터 안에서 화면을 준비하는 중…');
-    await until(async () => { await sh(`D=/runpod-volume/desktop; mkdir -p $D && echo ${b64} | base64 -d > $D/start.sh && (setsid nohup bash $D/start.sh </dev/null >/dev/null 2>&1 &)`); return true; }, 240);
+    // 최신 desktop.sh 를 Pod 가 이 앱 주소에서 직접 받음 (못 받으면 볼륨에 있던 것으로)
+    const su = new URL('desktop.sh?' + Date.now(), location.href).href;
+    await until(async () => { await sh(`D=/runpod-volume/desktop; mkdir -p $D; python3 -c "import urllib.request as u; u.urlretrieve('${su}', '$D/start.new')" && mv $D/start.new $D/start.sh; (setsid nohup bash $D/start.sh </dev/null >/dev/null 2>&1 &)`); return true; }, 240);
     let info;
     await until(async () => {
       const [state = '', pw = '', tok = ''] = ((await sh('D=/runpod-volume/desktop; sleep 2; echo "$(cat $D/state 2>/dev/null)|$(cat $D/passwd 2>/dev/null)|$(cat $D/token 2>/dev/null)"')).stdout || '').trim().split('|');
